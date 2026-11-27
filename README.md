@@ -1,70 +1,144 @@
-# AIGC Detector
+<p align="center">
+  <a href="https://aigc.arafatcodes.dev"><img src="docs/readme/banner.jpg" width="100%" alt="AIGC Detector"></a>
+</p>
 
-Upload an image and find out whether it was AI-generated. You get a classifier score, a 4×4
-region heatmap, and a check of the file's provenance metadata (C2PA, IPTC, EXIF, PNG generator
-tags).
+<h1 align="center">AIGC Detector</h1>
 
-```
-browser ──► FastAPI web app (dokploy, this repo /app) ──► Modal GPU backend (modal_app.py, T4)
-             · provenance metadata                          · my ResNet-18 + frozen SwinV2
-             · rate limit / auth                            · same model over a 4×4 tile grid
-             · HEIC/BMP/TIFF → PNG                          · weight-0 forensic diagnostics
-```
+<p align="center">Is this image made by AI? Two models answer side by side.</p>
 
-Images are processed in memory and never written to disk.
+<p align="center">
+  <img src="docs/readme/badge_python.svg">
+  <img src="docs/readme/badge_pytorch.svg">
+  <img src="docs/readme/badge_modal.svg">
+  <img src="docs/readme/badge_fastapi.svg">
+</p>
 
-## The model I trained
+<p align="center"><a href="https://aigc.arafatcodes.dev"><b>aigc.arafatcodes.dev</b></a></p>
 
-The page shows two models side by side: a ResNet-18 I fine-tuned (weights in `course/models/jpeg/best.pt`, training code in [`course/`](course/README.md)) and a frozen, pretrained SwinV2 used as the baseline. Both run on the same Modal GPU.
+<hr>
 
-## Model and how to read the score
+<h3 align="center">About</h3>
 
-- **Classifier:** [`haywoodsloan/ai-image-detector-deploy`](https://huggingface.co/haywoodsloan/ai-image-detector-deploy),
-  Swinv2 at 256 px, Apache-2.0. Its P(artificial) is the only input to the verdict.
-- **Verdict bands:** `≥ 0.99` likely AI · `≤ 0.10` no strong AI signal · otherwise inconclusive.
-  The upper band is high on purpose. In the n=50 pilot (`aigc-detect`, 2026-09-22) the
-  clean-set optimal threshold was 0.994, and 20% of real photos scored above 0.5.
-- **Heatmap:** every tile is scored independently by the same model. Hot tiles inside a cool
-  image point to local edits.
-- **Provenance:** reported next to the score, never folded into it. A generator tag is strong
-  evidence. Missing metadata is not evidence of anything.
-- **Diagnostics:** FFT high-frequency energy, noise-residual uniformity, and JPEG grid
-  discontinuity. These carry weight 0.0 and are shown for explainability only.
+<table align="center">
+  <tr><td>🧠 <b>My model</b></td><td>ResNet18, fine tuned on real and AI images</td></tr>
+  <tr><td>🧊 <b>Baseline</b></td><td>SwinV2, pretrained and frozen</td></tr>
+  <tr><td>⚡ <b>Inference</b></td><td>Modal T4 GPU, both models in one pass</td></tr>
+  <tr><td>🔒 <b>Privacy</b></td><td>Images stay in memory, nothing is stored</td></tr>
+  <tr><td>🖼️ <b>Formats</b></td><td>JPEG, PNG, WebP, HEIC, GIF, BMP, TIFF up to 15 MB</td></tr>
+  <tr><td>👤 <b>Made by</b></td><td><a href="https://arafatcodes.dev">Md. Arafat Hosen</a></td></tr>
+</table>
 
-Known limits: recompression (WeChat, WhatsApp) pulls scores down and noise pushes them up.
-Recent generators (FLUX dev, Midjourney v7, Firefly 4) evade public detectors. A low score does
-not clear an image.
+<p align="justify">
+AI images now look real enough to fool most people, and they spread faster than anyone can check them.
+I wanted a tool that gives an honest answer instead of a confident guess. So I fine tuned my own ResNet18
+and put it next to a strong pretrained SwinV2 detector. You upload one picture and both models score it
+at the same time. When they agree you can trust the result more, and when they disagree the page shows you
+that too, because a single number hides how uncertain this problem really is.
+</p>
 
-## API
+<hr>
+
+<h3 align="center">Screenshots</h3>
+
+<table align="center">
+  <tr>
+    <td align="center" colspan="2"><img src="docs/readme/result_ai.jpg" width="760"><br><sub>An AI picture: both models agree</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/readme/result_real.jpg" width="375"><br><sub>A real photo</sub></td>
+    <td align="center"><img src="docs/readme/method.jpg" width="375"><br><sub>Method popup</sub></td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2"><img src="docs/readme/phones.jpg" width="520"><br><sub>On a phone</sub></td>
+  </tr>
+</table>
+
+<hr>
+
+<h3 align="center">Two Models</h3>
+
+<table align="center">
+  <tr><th></th><th>ResNet18</th><th>SwinV2</th></tr>
+  <tr><td><b>Trained by</b></td><td>me</td><td><a href="https://huggingface.co/haywoodsloan/ai-image-detector-deploy">haywoodsloan</a></td></tr>
+  <tr><td><b>Training</b></td><td>ImageNet start, fine tuned</td><td>used as is</td></tr>
+  <tr><td><b>Input</b></td><td>224 px</td><td>256 px</td></tr>
+  <tr><td><b>Calls it AI</b></td><td>score ≥ 0.61</td><td>score ≥ 0.99</td></tr>
+  <tr><td><b>Validation AUC</b></td><td>0.999</td><td></td></tr>
+</table>
+
+<p align="justify">
+I trained the ResNet18 on a balanced part of the public <code>Thilak5434/AI-vs-Real</code> set. Every picture was
+cropped to a square and saved the same way, so the network cannot cheat by looking at file type or shape.
+During training each picture was also recompressed as JPEG at a random quality between 50 and 95, the way
+chat apps squeeze photos. The best of six epochs was the third one, and its 0.61 cut off was picked on
+validation images. SwinV2 keeps the wide bands from its own benchmark: above 0.99 it says likely AI, below
+0.10 it says no strong AI signal, and anything between is honestly inconclusive.
+</p>
+
+<hr>
+
+<h3 align="center">How It Works</h3>
+
+<p align="center">
+  <code>browser</code> → <code>nginx</code> → <code>FastAPI</code> → <code>Modal GPU</code> → <code>ResNet18 + SwinV2</code>
+</p>
+
+<p align="justify">
+The web app in <code>app/</code> receives the upload, checks the file, converts HEIC and other formats to PNG,
+reads provenance metadata such as C2PA Content Credentials and EXIF, and limits each visitor to 30 checks an
+hour. It then sends the image to <code>modal_app.py</code>, which runs on a Modal T4 GPU. Both models are loaded
+from a memory snapshot, so a cold start takes seconds, and the GPU switches itself off after five quiet
+minutes so an idle site costs nothing. SwinV2 also scores a 4 × 4 grid of tiles, which the API returns as a
+heatmap of where the signal comes from.
+</p>
+
+<hr>
+
+<h3 align="center">Run It</h3>
 
 ```bash
-curl -H "Authorization: Bearer $API_KEY" -F file=@photo.jpg https://<host>/api/analyze
+pip install modal
+modal setup
+modal secret create aigc-detector-key AIGC_KEY=<any long random string>
+modal deploy modal_app.py
 ```
-
-The response has `likelihood`, `verdict{key,label}`, `bands`, `tiles[{row,col,x,y,width,height,score}]`
-with normalized coordinates, `indicators[]`, `metadata{declared_ai,camera,findings[]}`,
-`file`, and `elapsed_s`. Web callers without a key are rate-limited per IP. OpenAPI docs are at
-`/api/docs`.
-
-The Modal backend also serves VeriDoc's `remote_http` contract at `POST /`, so VeriDoc can point
-`AIGC_REMOTE_URL` at `https://chinesemahim--aigc-detector-api.modal.run/` without code changes.
-
-## Run
 
 ```bash
-# backend (one-time: modal secret create aigc-detector-key AIGC_KEY=...)
-modal deploy modal_app.py        # if behaviour doesn't change: modal app stop aigc-detector -y, then redeploy
-
-# web app
-cp .env.example .env             # fill MODAL_API_KEY
-python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
-set -a; . ./.env; set +a; .venv/bin/uvicorn app.server:app --reload
-.venv/bin/pytest -q
+python -m venv .venv
+.venv/bin/pip install -r requirements.txt
+cp .env.example .env        # MODAL_URL from the deploy, MODAL_API_KEY = the same key
+set -a; . ./.env; set +a
+.venv/bin/uvicorn app.server:app
 ```
 
-Deploy: build `Dockerfile` (container port 8000) with the env vars from `.env.example`.
-Production runs as a self-managed compose stack at `/root/stacks/aigc-detector` on the
-Contabo VPS, routed by Traefik at `https://aigc.rmaikr.top`. It is not on dokploy, so a push
-doesn't redeploy. To ship a change: `cd /root/stacks/aigc-detector && docker compose up -d --build`.
-The first request after 5 idle minutes cold-starts the GPU (~20–60 s). The page sends
-`/api/warm` on load to hide most of that wait.
+<p align="justify">
+Open <code>http://127.0.0.1:8000</code>. The API is documented at <code>/api/docs</code>. To train the ResNet18
+again, follow <a href="course/README.md">course/README.md</a>.
+</p>
+
+<hr>
+
+<h3 align="center">Project</h3>
+
+<table align="center">
+  <tr><td><code>app/</code></td><td>FastAPI web app, page, metadata and C2PA checks</td></tr>
+  <tr><td><code>modal_app.py</code></td><td>GPU backend that runs both models</td></tr>
+  <tr><td><code>course/</code></td><td>ResNet18 training code and weights</td></tr>
+  <tr><td><code>tests/</code></td><td>pytest suite</td></tr>
+</table>
+
+<hr>
+
+<h3 align="center">Limits</h3>
+
+<p align="justify">
+A score is a probability, not proof, so it should never be the only reason to accuse anyone. Recompression
+from WhatsApp, WeChat or screenshots pulls scores down, so the original file always works best. The newest
+generators such as Midjourney v7, FLUX and Firefly 4 can slip past every public detector, which means a low
+score does not clear an image. Metadata that names a generator is strong evidence, while missing metadata
+means nothing, because most platforms strip it.
+</p>
+
+<hr>
+
+<p align="center">Built by <a href="https://arafatcodes.dev"><b>Md. Arafat Hosen</b></a></p>
